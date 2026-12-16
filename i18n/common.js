@@ -17,7 +17,13 @@ window.I18N_COMMON = {
     "cd.stale": "Schedule last checked on {date}. Check the time in alliance chat.",
     "footer.checked": "Checked against the game: {date}",
     "footer.fan": "Fan-made guide by [FML] FAMALY. Not affiliated with Century Games.",
-    "home.soon": "Soon"
+    "home.soon": "Soon",
+    "ev.bear": "Bear Hunt",
+    "rem.title": "Remind me (10 minutes before)",
+    "rem.google": "Android (Google Calendar)",
+    "rem.ics": "iPhone / other calendar",
+    "rem.note": "The reminder works for 3 months. If the time changes, we write it in the alliance chat. Then add the reminder again.",
+    "ag.live": "now"
   },
   ru: {
     "brand.state": "Штат #{state}",
@@ -31,6 +37,12 @@ window.I18N_COMMON = {
     "cd.stale": "Расписание проверяли {date}. Уточни время в чате альянса.",
     "footer.checked": "Сверено с игрой: {date}",
     "footer.fan": "Фанатский гайд альянса [FML] FAMALY. Не связан с Century Games.",
-    "home.soon": "Скоро"
+    "home.soon": "Скоро",
+    "ev.bear": "Охота на медведя",
+    "rem.title": "Напомнить мне (за 10 минут)",
+    "rem.google": "Android (Google Календарь)",
+    "rem.ics": "iPhone / другой календарь",
+    "rem.note": "Напоминание работает 3 месяца. Если время изменится, мы напишем в чат альянса. Тогда добавь напоминание снова.",
+    "ag.live": "идёт сейчас"
   }
 };

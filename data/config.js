@@ -3,5 +3,6 @@ window.CONFIG = {
   state: "4891",
   tag: "FML",
   name: "FAMALY",
+  url: "https://axieq.github.io/fml/",   // адрес сайта (для календаря и ссылок наружу)
   checked: "2026-12-16"   // когда последний раз сверяли гайды с игрой (ГГГГ-ММ-ДД)
 };

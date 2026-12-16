@@ -90,8 +90,9 @@ h3 { font-size: 16px; margin: 0 0 8px; }
 
 @media (max-width: 560px) {
   .site-header .wrap { padding-top: 8px; padding-bottom: 8px; row-gap: 4px; }
-  .nav { order: 3; width: 100%; }
-  .nav a { flex: 1; justify-content: center; }
+  .nav { order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a { flex: 1 0 auto; justify-content: center; padding: 0 8px; font-size: 14px; white-space: nowrap; }
 }
 
 /* ---------- блоки ---------- */
@@ -272,4 +273,32 @@ details.more[open] summary::after { content: "−"; }
   .more-grid { grid-template-columns: 1fr 1fr; }
   .roles { max-width: 900px; margin: 0 auto; }
   main { padding-top: 48px; }
+}
+
+/* ---------- напоминание и календарь ---------- */
+.reminder:empty { display: none; }
+.reminder { max-width: 720px; margin: 16px auto 0; padding: 16px; border-radius: 16px; background: var(--card); border: 1px solid var(--card-border); text-align: center; }
+.rem-title { font-weight: 700; margin-bottom: 10px; }
+.rem-btns { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 16px; border-radius: 12px;
+  background: var(--ice); color: #08213a; font-weight: 700; text-decoration: none; font-size: 15px;
+}
+.btn:hover { background: #b9e6ff; color: #08213a; }
+.rem-note { margin-top: 10px; font-size: 13px; color: var(--muted); }
+
+.ag-day { font-family: var(--font); font-size: 13px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin: 18px 0 8px; }
+.agenda .ag-day:first-child { margin-top: 0; }
+.ag-list { list-style: none; margin: 0; padding: 0; }
+.ag-item { display: grid; grid-template-columns: 64px 1fr auto; gap: 12px; align-items: baseline; padding: 10px 0; border-top: 1px solid var(--card-border); }
+.ag-time { font: 700 17px var(--font-display); color: var(--fire-2); font-variant-numeric: tabular-nums; }
+.ag-name a { color: var(--text); text-decoration: none; font-weight: 600; }
+.ag-name a:hover { color: var(--ice); }
+.ag-utc { font-size: 13px; color: var(--muted); }
+.ag-item.is-live .ag-time { color: var(--ok); }
+.ag-live { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: rgba(123, 224, 168, 0.16); color: var(--ok); font-size: 12px; font-weight: 700; }
+.cal-grid { display: grid; gap: 16px; }
+.cal-grid .reminder { margin: 0; max-width: none; }
+@media (min-width: 860px) {
+  .cal-grid { grid-template-columns: 1fr 1.6fr; align-items: start; }
 }

@@ -6,6 +6,7 @@
     data/schedule.js  → window.SCHEDULE
     data/pages.js     → window.PAGES
     i18n/common.js    → window.I18N_COMMON
+    assets/schedule-core.js → window.ScheduleCore (расчёт расписания; без него — «уточни в чате»)
     <папка>/text.js   → window.PAGE_TEXT   (только у страниц с текстом; свой у каждой)
     assets/site.js    (этот файл)
 
@@ -22,7 +23,6 @@
   var LANG_ALIASES = { kk: "ru", ky: "ru", be: "ru", uz: "ru", tg: "ru" };
   var LOCALES = { en: "en-GB", ru: "ru-RU" };
   var STALE_DAYS = 21;
-  var ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
   var DAY_ISO = /^\d{4}-\d{2}-\d{2}$/;
 
   var html = document.documentElement;
@@ -114,7 +114,7 @@
       var a = links[i];
       var base = a.getAttribute("data-href");
       if (base == null) { base = a.getAttribute("href"); a.setAttribute("data-href", base); }
-      if (/^(#|[a-z]+:|\/\/)/i.test(base)) continue;
+      if (/^(#|[a-z]+:|\/\/)/i.test(base) || /\.ics$/i.test(base)) continue;
       a.setAttribute("href", withLang(base));
     }
   }
@@ -127,7 +127,7 @@
     for (var i = 0; i < PAGES.length; i++) {
       var p = PAGES[i];
       if (!p || !p.nav || !p.path) continue;
-      nav += '<a href="' + esc(root + p.path) + '"' + (p.id === pageId ? ' aria-current="page"' : "") + ">" + esc(pick(p.title, lang)) + "</a>";
+      nav += '<a href="' + esc(root + p.path) + '"' + (p.id === pageId ? ' aria-current="page"' : "") + ">" + esc(pick(p.short || p.title, lang)) + "</a>";
     }
     var btns = "";
     for (var j = 0; j < LANGS.length; j++) {
@@ -192,51 +192,96 @@
     box.innerHTML = out;
   }
 
-  /* ---------- расписание ---------- */
-  function parseIso(s) { return typeof s === "string" && ISO.test(s) ? Date.parse(s) : NaN; }
-
-  function nextOf(evId, now) {
-    var ev = SCHEDULE && SCHEDULE.events && SCHEDULE.events[evId];
-    if (!ev || typeof ev !== "object") return null;
-    var cancelled = {};
-    var cl = Array.isArray(ev.cancelled) ? ev.cancelled : [];
-    for (var c = 0; c < cl.length; c++) { var ct = parseIso(cl[c]); if (!isNaN(ct)) cancelled[ct] = true; else warn("cancelled: неверная дата " + cl[c]); }
-    var best = null;
-    function consider(x) { if (!best || x.start < best.start) best = x; }
-
-    var rules = Array.isArray(ev.rules) ? ev.rules : [];
-    for (var i = 0; i < rules.length; i++) {
-      var r = rules[i] || {};
-      var a = parseIso(r.anchor), p = Number(r.everyHours) * 3600000, d = Number(r.durationMin) * 60000;
-      if (isNaN(a) || !(p > 0) || !(d > 0) || d >= p) { warn("rules[" + i + "] неверное правило"); continue; }
-      var k = Math.floor((now - a - d) / p) + 1;
-      if (k < 0) k = 0;
-      var s = a + k * p;
-      for (var n = 0; n < 100 && cancelled[s]; n++) s += p;
-      if (cancelled[s]) continue;
-      consider({ ev: evId, start: s, dur: d, trap: r.trap, multi: rules.length > 1 });
-    }
-    var extra = Array.isArray(ev.extra) ? ev.extra : [];
-    for (var j = 0; j < extra.length; j++) {
-      var x = extra[j] || {};
-      var xs = parseIso(x.start), xd = (Number(x.durationMin) > 0 ? Number(x.durationMin) : 30) * 60000;
-      if (isNaN(xs)) { warn("extra[" + j + "] неверная дата"); continue; }
-      if (xs + xd <= now || cancelled[xs]) continue;
-      consider({ ev: evId, start: xs, dur: xd, trap: x.trap, multi: true });
-    }
-    return best;
-  }
+  /* ---------- расписание (расчёт — в assets/schedule-core.js) ---------- */
+  var CORE = obj("ScheduleCore");
+  var DAY_MS = 86400000;
+  var REMIND_DAYS = 90;   // напоминание в календаре телефона покрывает ~3 месяца
 
   function nextAny(evId, now) {
-    if (evId !== "*") return nextOf(evId, now);
-    var best = null;
-    var evs = (SCHEDULE && SCHEDULE.events) || {};
-    for (var id in evs) {
-      if (!Object.prototype.hasOwnProperty.call(evs, id)) continue;
-      var o = nextOf(id, now);
-      if (o && (!best || o.start < best.start)) best = o;
+    if (!CORE || !SCHEDULE) return null;
+    return CORE.next(SCHEDULE, evId, now);
+  }
+  function evTitle(id) { return t("ev." + id); }
+  function pagePath(evId) {
+    for (var i = 0; i < PAGES.length; i++) if (PAGES[i] && PAGES[i].event === evId && PAGES[i].path) return PAGES[i].path.replace(/index\.html$/, "");
+    return "";
+  }
+
+  /* Кнопки «Напомнить мне»: Google-ссылка на каждое правило + общий файл calendar.ics */
+  function gDate(ms) { return new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, ""); }
+  function renderReminders() {
+    var els = document.querySelectorAll("[data-reminder]");
+    if (!els.length) return;
+    var now = Date.now();
+    var url = (CONFIG.url || "").replace(/\/?$/, "/");
+    for (var i = 0; i < els.length; i++) {
+      var el = els[i];
+      var ids = el.getAttribute("data-reminder") === "*" ? Object.keys((SCHEDULE && SCHEDULE.events) || {}) : [el.getAttribute("data-reminder")];
+      var g = "";
+      for (var j = 0; CORE && SCHEDULE && j < ids.length; j++) {
+        var ev = SCHEDULE.events[ids[j]];
+        var rules = ev && Array.isArray(ev.rules) ? ev.rules : [];
+        for (var k = 0; k < rules.length; k++) {
+          var r = CORE.rule(rules[k]);
+          if (!r || r.period % DAY_MS) continue;
+          var first = CORE.occurrences(ids[j], { rules: [rules[k]] }, now, now + 60 * DAY_MS)[0];
+          if (!first) continue;
+          var count = Math.max(1, Math.floor(REMIND_DAYS * DAY_MS / r.period));
+          var name = evTitle(ids[j]) + (rules.length > 1 && rules[k].trap ? " · " + t("cd.trap", { n: rules[k].trap }) : "");
+          var href = "https://calendar.google.com/calendar/render?action=TEMPLATE" +
+            "&text=" + encodeURIComponent(name) +
+            "&dates=" + gDate(first.start) + "/" + gDate(first.start + first.dur) +
+            "&recur=" + encodeURIComponent("RRULE:FREQ=DAILY;INTERVAL=" + (r.period / DAY_MS) + ";COUNT=" + count) +
+            "&details=" + encodeURIComponent(url ? url + pagePath(ids[j]) : "");
+          g += '<a class="btn" target="_blank" rel="noopener" href="' + esc(href) + '">' +
+            esc(t("rem.google")) + (rules.length > 1 && rules[k].trap ? " · " + esc(t("cd.trap", { n: rules[k].trap })) : "") + "</a>";
+        }
+      }
+      if (!g) { el.innerHTML = ""; continue; }
+      el.innerHTML =
+        '<div class="rem-title">' + esc(t("rem.title")) + "</div>" +
+        '<div class="rem-btns">' + g +
+          '<a class="btn" href="' + esc(root + "calendar.ics") + '">' + esc(t("rem.ics")) + "</a>" +
+        "</div>" +
+        '<div class="rem-note">' + esc(t("rem.note")) + "</div>";
     }
-    return best;
+  }
+
+  /* Список событий на 14 дней, по дням */
+  function renderAgenda() {
+    var els = document.querySelectorAll("[data-agenda]");
+    if (!els.length) return;
+    var now = Date.now();
+    var list = [];
+    if (CORE && SCHEDULE && SCHEDULE.events) {
+      for (var id in SCHEDULE.events) {
+        if (Object.prototype.hasOwnProperty.call(SCHEDULE.events, id)) list = list.concat(CORE.occurrences(id, SCHEDULE.events[id], now, now + 14 * DAY_MS));
+      }
+    }
+    list.sort(function (a, b) { return a.start - b.start; });
+    var pageOf = {};
+    for (var p = 0; p < PAGES.length; p++) if (PAGES[p] && PAGES[p].event && PAGES[p].path) pageOf[PAGES[p].event] = PAGES[p].path;
+    var out = "", lastDay = "";
+    var dayFmt, timeFmt, utcFmt;
+    try {
+      dayFmt = new Intl.DateTimeFormat(LOCALES[lang], { weekday: "long", day: "numeric", month: "long" });
+      timeFmt = new Intl.DateTimeFormat(LOCALES[lang], { hour: "2-digit", minute: "2-digit" });
+      utcFmt = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", timeZone: "UTC" });
+    } catch (e) { dayFmt = timeFmt = utcFmt = { format: function (d) { return d.toString(); } }; }
+    for (var i = 0; i < list.length; i++) {
+      var o = list[i];
+      var day = dayFmt.format(new Date(o.start));
+      if (day !== lastDay) { out += (lastDay ? "</ul>" : "") + '<h3 class="ag-day">' + esc(day) + '</h3><ul class="ag-list">'; lastDay = day; }
+      var live = now >= o.start;
+      var name = esc(evTitle(o.ev)) + (o.multi && o.trap ? " · " + esc(t("cd.trap", { n: o.trap })) : "");
+      if (pageOf[o.ev]) name = '<a href="' + esc(root + pageOf[o.ev]) + '">' + name + "</a>";
+      out += '<li class="ag-item' + (live ? " is-live" : "") + '">' +
+        '<span class="ag-time">' + esc(timeFmt.format(new Date(o.start))) + "</span>" +
+        '<span class="ag-name">' + name + (live ? ' <span class="ag-live">' + esc(t("ag.live")) + "</span>" : "") + "</span>" +
+        '<span class="ag-utc">' + esc(utcFmt.format(new Date(o.start))) + " UTC</span></li>";
+    }
+    out = out ? out + "</ul>" : '<p class="muted">' + esc(t("cd.unknown")) + "</p>";
+    for (var e = 0; e < els.length; e++) els[e].innerHTML = out;
   }
 
   function pad(n) { return (n < 10 ? "0" : "") + n; }
@@ -338,6 +383,8 @@
     renderGuides();
     renderFooter();
     applyPageText();
+    renderReminders();
+    renderAgenda();
     tagLinks();
     tick();
   }
@@ -347,9 +394,10 @@
     renderAll();
     snow();
     setInterval(tick, 1000);
+    setInterval(renderAgenda, 60000);
     document.addEventListener("visibilitychange", function () {
       html.classList.toggle("paused", document.hidden);
-      if (!document.hidden) tick();
+      if (!document.hidden) { tick(); renderAgenda(); }
     });
   } catch (e) {
     if (window.console) console.error("[site]", e);

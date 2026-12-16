@@ -16,6 +16,7 @@ const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 let errors = 0;
 const err = (m) => { errors++; console.log("ОШИБКА  " + m); };
+const warn = (m) => console.log("ВНИМАНИЕ " + m);
 
 function load(rel) {
   const file = path.join(ROOT, rel);
@@ -43,7 +44,10 @@ if (SCHEDULE) {
     });
     (ev.extra || []).forEach((x, i) => { if (!ISO.test(x.start || "")) err(`schedule ${id}.extra[${i}].start «${x.start}» — неверный формат`); });
     (ev.cancelled || []).forEach((c, i) => { if (!ISO.test(c || "")) err(`schedule ${id}.cancelled[${i}] «${c}» — неверный формат`); });
-    if (!I18N_COMMON || !I18N_COMMON.en || !I18N_COMMON.en["cd.next." + id]) err(`i18n/common.js: нет en["cd.next.${id}"] для события ${id}`);
+    (ev.rules || []).forEach((r, i) => { if (r.everyHours % 24) err(`schedule ${id}.rules[${i}].everyHours должно делиться на 24`); });
+    for (const k of ["cd.next.", "cd.live.", "ev."]) {
+      if (!I18N_COMMON || !I18N_COMMON.en || !I18N_COMMON.en[k + id]) err(`i18n/common.js: нет en["${k}${id}"] для события ${id}`);
+    }
   }
 }
 
@@ -70,6 +74,8 @@ function checkPage(htmlRel, textRel) {
     for (const k of keys) if (!(k in d)) err(`${textRel}: нет перевода ${l}["${k}"]`);
     for (const k of Object.keys(d)) if (!keys.includes(k)) err(`${textRel}: ключ ${l}["${k}"] не используется в ${htmlRel}`);
   }
+  const core = html.indexOf("assets/schedule-core.js"), site = html.indexOf("assets/site.js");
+  if (site >= 0 && (core < 0 || core > site)) err(`${htmlRel}: assets/schedule-core.js должен подключаться ДО assets/site.js`);
   const root = (html.match(/data-root="([^"]*)"/) || [])[1];
   if (root == null) err(`${htmlRel}: нет data-root на <body>`);
   for (const m of html.matchAll(/(?:src|href)="([^"#?]+)"/g)) {
@@ -84,6 +90,16 @@ for (const p of PAGES || []) {
   if (!p.path || p.id === "home") continue;
   checkPage(p.path, path.join(path.dirname(p.path), "text.js"));
 }
+
+/* календарь: файл совпадает с данными */
+try {
+  const { build, OUT } = require("./build-ics.js");
+  const res = build();
+  if (!fs.existsSync(OUT)) err("calendar.ics нет — запусти node tools/build-ics.js");
+  else if (fs.readFileSync(OUT, "utf8") !== res.text) err("calendar.ics устарел — запусти node tools/build-ics.js");
+  res.warnings.forEach(warn);
+  if (res.end < Date.now() + 21 * 86400000) warn("напоминания в calendar.ics кончаются " + new Date(res.end).toISOString().slice(0, 10) + " — сверь расписание, обнови checked и пересобери");
+} catch (e) { err("calendar.ics: " + e.message); }
 
 console.log(errors ? `\nНайдено ошибок: ${errors}` : "OK");
 process.exit(errors ? 1 : 0);
