@@ -265,8 +265,8 @@ details.more[open] summary::after { content: "−"; }
 .countdown, .safe, .lead { max-width: 720px; margin-left: auto; margin-right: auto; }
 .more-grid { display: grid; gap: 10px; align-items: start; }
 .more-grid details.more { margin: 0; }
-@media (min-width: 1000px) {
-  .wrap { max-width: 1160px; padding: 0 32px; }
+@media (min-width: 860px) {
+  .wrap { max-width: 1240px; padding: 0 32px; }
   .protocols { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; align-items: start; margin-bottom: 40px; }
   .protocols section { margin: 0; }
   .more-grid { grid-template-columns: 1fr 1fr; }
